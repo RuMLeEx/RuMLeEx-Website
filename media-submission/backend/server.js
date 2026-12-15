@@ -87,7 +87,6 @@ function consumeInviteLimit(inviteId) {
     entry = { count: 0, resetAt: now + windowMs };
     inviteWindows.set(inviteId, entry);
   }
-  // Bound memory and discard expired entries.
   if (inviteWindows.size > 5000) {
     for (const [key, value] of inviteWindows) {
       if (now >= value.resetAt) inviteWindows.delete(key);
@@ -135,7 +134,8 @@ async function drive(path, options = {}) {
   return data;
 }
 const esc = s => String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-const safeFolderName = value => String(value).replace(/[\\/\\\\\\x00-\\x1f\\x7f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, 80);
+const safeFolderName = value =>
+  String(value).replace(/[\/\\\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 
 async function ensureFolder(name, parentId) {
   const safeName = safeFolderName(name);
@@ -172,7 +172,7 @@ app.post("/api/admin/invite", (req, res) => {
       !safeEqual(req.get("x-admin-key") || "", adminKey())) {
     return res.status(401).json({ error: "Not authorised." });
   }
-  const guest = String(req.body.guest || "").replace(/[\\x00-\\x1f\\x7f]/g, " ").trim().slice(0, 100);
+  const guest = String(req.body.guest || "").replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 100);
   const category = String(req.body.category || "");
   const days = Math.min(Math.max(Number(req.body.days) || 14, 1), 30);
   if (!guest || !CATEGORIES.has(category)) {
@@ -180,7 +180,7 @@ app.post("/api/admin/invite", (req, res) => {
   }
   try {
     const token = sign({ id: crypto.randomUUID(), guest, category, exp: Date.now() + days * 86400000 });
-    const site = (process.env.SITE_URL || "https://rumleex.github.io/RuMLeEx-Website").replace(/\\/$/, "");
+    const site = (process.env.SITE_URL || "https://rumleex.github.io/RuMLeEx-Website").replace(/\/$/, "");
     res.json({ inviteUrl: site + "/media-submission/?invite=" + encodeURIComponent(token), expiresInDays: days });
   } catch (err) {
     console.error("Invite creation failed:", err.message);
@@ -199,16 +199,16 @@ app.post("/api/upload-session", requireAllowedBrowserOrigin, async (req, res) =>
     return res.status(429).json({ error: "Too many upload attempts for this invitation. Please try again later." });
   }
 
-  const fileName = String(req.body.fileName || "").replace(/[\\/\\\\\\x00-\\x1f\\x7f]/g, "_").trim().slice(0, 180);
+  const fileName = String(req.body.fileName || "").replace(/[\/\\\x00-\x1f\x7f]/g, "_").trim().slice(0, 180);
   const mimeType = String(req.body.mimeType || "").trim().toLowerCase();
   const size = Number(req.body.size);
-  const contributor = String(req.body.contributor || invite.guest).replace(/[\\x00-\\x1f\\x7f]/g, " ").trim().slice(0, 100);
-  const notes = String(req.body.notes || "").replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/g, " ").slice(0, 800);
+  const contributor = String(req.body.contributor || invite.guest).replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 100);
+  const notes = String(req.body.notes || "").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, " ").slice(0, 800);
 
   if (!fileName || !Number.isFinite(size) || size < 1 || size > MAX_BYTES) {
     return res.status(400).json({ error: "File must be between 1 byte and 2 GB." });
   }
-  if (!/^video\\/[a-z0-9.+-]{1,90}$/.test(mimeType)) {
+  if (!/^video\/[a-z0-9.+-]{1,90}$/.test(mimeType)) {
     return res.status(400).json({ error: "Video files only." });
   }
   const root = process.env.DRIVE_ROOT_FOLDER_ID;
@@ -249,4 +249,4 @@ app.post("/api/upload-session", requireAllowedBrowserOrigin, async (req, res) =>
   }
 });
 
-app.listen(PORT, () => console.log("RuMLeEx upload backend listening on " + PORT));
+app.listen(PORT, () => console.log("RuMLeEx media upload backend listening on " + PORT));
